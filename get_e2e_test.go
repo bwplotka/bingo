@@ -239,6 +239,57 @@ func TestGetList(t *testing.T) {
 }
 
 func TestGet_Errors(t *testing.T) {
+	g := newIsolatedGoEnv(t, defaultGoProxy)
+	defer g.Close(t)
+	g.Clear(t)
+
+	testutil.Ok(t, os.MkdirAll(filepath.Join(g.tmpDir, "newproject"), os.ModePerm))
+	p := newTestProject(t, filepath.Join(g.tmpDir, "newproject"), filepath.Join(g.tmpDir, "testproject"), false)
+	p.assertNotChanged(t)
+
+	bingoPath := filepath.Join(g.tmpDir, bingoBin)
+	buildInitialGobin(t, bingoPath)
+
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{
+			name: "rename tool not installed",
+			args: []string{"get", "-r", "f3", "x"},
+			want: "get: nothing to rename, tool x not installed",
+		},
+		{
+			name: "rename by full path",
+			args: []string{"get", "-r", "buildable4", "github.com/bwplotka/bingo/testdata/module/buildable2"},
+			want: "get: -r rename has to reference installed tool by name not path, got: github.com/bwplotka/bingo/testdata/module/buildable2",
+		},
+		{
+			name: "rename with version arguments",
+			args: []string{"get", "-r", "f4", "f3@v1.1.0,v1.0.0"},
+			want: "get: -r rename cannot take version arguments (string after @), got [v1.1.0 v1.0.0]",
+		},
+		{
+			name: "delete tool by full path",
+			args: []string{"get", "github.com/bwplotka/bingo/testdata/module/buildable@none"},
+			want: "get: cannot delete tool by full path. Use just buildable@none name instead",
+		},
+		{
+			name: "mixed none and versions",
+			args: []string{"get", "f2@v1.4.0,v1.1.0,none"},
+			want: "get: parse f2@v1.4.0,v1.1.0,none: none is not allowed when there are more than one specified Version, got: [v1.4.0 v1.1.0 none]",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := g.ExpectErr(p.root, bingoPath, tc.args...)
+			testutil.NotOk(t, err)
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("expected error containing %q, got: %v", tc.want, err)
+			}
+		})
+	}
+
 	// Existing bug - > on names can be case-sensitive but makefile varialbes are not!
 
 	// 	name: "error cases",
